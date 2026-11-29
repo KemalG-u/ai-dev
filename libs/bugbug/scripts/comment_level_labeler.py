@@ -27,7 +27,9 @@ if args.goal == "str":
 elif args.goal == "regressionrange":
     model = RegressionModel.load("regressionmodel")
 
-file_path = os.path.join("bugbug", "labels", f"{args.goal}.csv")
+file_path = os.path.join(
+    os.path.dirname(__file__), "..", "bugbug", "labels", f"{args.goal}.csv"
+)
 
 with open(file_path, "r") as f:
     reader = csv.reader(f)
