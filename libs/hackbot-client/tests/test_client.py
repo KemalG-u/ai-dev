@@ -331,8 +331,9 @@ async def test_apply_actions_on_a_run_with_no_actions_is_all_applied(monkeypatch
 async def test_apply_actions_raises_for_http_errors(monkeypatch):
     _capture_post(monkeypatch, httpx.Response(404, json={"detail": "Run not found"}))
 
-    with pytest.raises(HackbotAPIError, match="HTTP 404"):
+    with pytest.raises(HackbotAPIError, match="HTTP 404") as exc:
         await _client().apply_actions(RUN_ID)
+    assert exc.value.status_code == 404
 
 
 async def test_apply_actions_raises_when_the_api_is_unreachable(monkeypatch):
