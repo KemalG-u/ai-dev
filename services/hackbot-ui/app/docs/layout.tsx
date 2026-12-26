@@ -22,7 +22,10 @@ export default function DocsRootLayout({
     <html lang="en" suppressHydrationWarning>
       <body className="flex flex-col min-h-screen">
         <SentryUser />
-        <RootProvider theme={{ defaultTheme: "dark" }}>
+        <RootProvider
+          theme={{ defaultTheme: "dark" }}
+          search={{ options: { api: "/docs/search" } }}
+        >
           <DocsLayout
             tree={source.getPageTree()}
             nav={{ title: "🚀 Hackbot Docs", url: "/docs" }}
