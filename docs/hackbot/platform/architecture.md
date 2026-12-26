@@ -2,19 +2,32 @@
 
 ## The parts
 
-```
-   Triggers                Control plane              Execution
+```mermaid
+flowchart TB
+  subgraph triggers["Triggers"]
+    ui["UI"]
+    bugzilla["Bugzilla"]
+    phabricator["Phabricator"]
+    slack["Slack"]
+    ci["CI listener"]
+    bugbot["BugBot"]
+  end
+  api["hackbot-api"]
+  database[("Database")]
+  subgraph execution["Execution"]
+    agent["Agent<br/>(no keys)"]
+    broker["Broker<br/>(holds the keys)"]
+  end
+  storage[("Results storage")]
+  targets["Bugzilla, Phabricator,<br/>Slack, ..."]
 
-   UI            ──┐                             ┌───────────────────────┐
-   Bugzilla      ──┤                             │  agent   <──>  broker │
-   Phabricator   ──┼──>    hackbot-api    ──>    │  (no keys)     (keys) │
-   Slack         ──┤       │  ▲      │           └───────────┬───────────┘
-   CI listener   ──┤       │  │      │                       │
-   BugBot        ──┘       │  │      │                       ▼
-                     database  │      │              results storage
-                              └───────┼───────── "run finished"
-                                      ▼
-                       Bugzilla, Phabricator, Slack, ...
+  triggers -->|request a run| api
+  api -->|records runs| database
+  api -->|starts| agent
+  agent -->|reads through| broker
+  agent -->|saves results| storage
+  storage -.->|run finished| api
+  api -->|applies actions| targets
 ```
 
 - **hackbot-api** is the control plane, and the authority on which agents exist and what
