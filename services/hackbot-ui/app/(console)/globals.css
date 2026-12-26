@@ -77,6 +77,27 @@ header.topbar .tag {
   color: var(--muted);
 }
 
+header.topbar .topbar-nav {
+  display: flex;
+  gap: 4px;
+  margin-left: 8px;
+}
+header.topbar .topbar-nav a {
+  padding: 4px 10px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  transition:
+    color 0.15s,
+    background 0.15s;
+}
+header.topbar .topbar-nav a:hover {
+  color: var(--text);
+  background: var(--panel-2);
+  text-decoration: none;
+}
+
 header.topbar .topbar-actions {
   display: flex;
   align-items: center;

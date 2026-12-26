@@ -9,10 +9,12 @@ x-ui: &ui
     # Just the installed dependencies; the source is mounted.
     target: deps
   volumes:
-    - .:/app
+    - .:/app/services/hackbot-ui
+    # The pages served at /docs.
+    - ../../docs/hackbot:/app/docs/hackbot:ro
     # Keep the container's own Linux builds of these, not the host's.
-    - /app/node_modules
-    - /app/.next
+    - /app/services/hackbot-ui/node_modules
+    - /app/services/hackbot-ui/.next
 
 services:
   hackbot-ui:

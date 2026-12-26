@@ -1,4 +1,4 @@
-# Hackbot
+# Overview
 
 Hackbot is Mozilla's platform for running **AI agents that help with engineering work**.
 Its agents fix bugs, triage reports, investigate CI failures, reproduce broken sites and
