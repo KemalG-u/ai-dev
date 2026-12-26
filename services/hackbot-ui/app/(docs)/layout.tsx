@@ -25,8 +25,8 @@ export default function DocsRootLayout({
         <RootProvider theme={{ defaultTheme: "dark" }}>
           <DocsLayout
             tree={source.getPageTree()}
-            nav={{ title: "Hackbot Docs", url: "/docs" }}
-            links={[{ text: "🚀 Launchpad", url: "/" }]}
+            nav={{ title: "🚀 Hackbot Docs", url: "/docs" }}
+            links={[{ text: "← Hackbot", url: "/" }]}
             githubUrl="https://github.com/mozilla/ai-dev"
           >
             {children}

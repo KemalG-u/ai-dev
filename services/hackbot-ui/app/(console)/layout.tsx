@@ -42,8 +42,10 @@ export default function RootLayout({
                 🚀 Hackbot Launchpad
               </Link>
             </h1>
-            <div className="topbar-actions">
+            <nav className="topbar-nav">
               <Link href="/docs">Docs</Link>
+            </nav>
+            <div className="topbar-actions">
               <a
                 className="github-link"
                 href="https://github.com/mozilla/ai-dev/tree/master/services/hackbot-ui"
