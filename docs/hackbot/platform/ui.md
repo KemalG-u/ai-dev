@@ -16,6 +16,21 @@ UI has to share the same secret.
 **It has its own list of agents**, in [lib/agents.ts](../../../services/hackbot-ui/lib/agents.ts),
 and a form for each one's inputs. A new agent has to be added there as well as in the API.
 
+## The documentation site
+
+The UI serves these docs at `/docs`, behind the same sign-in, using
+[Fumadocs](https://fumadocs.dev). The pages stay plain Markdown that also reads well on
+GitHub, so [the site adapts to them](../../../services/hackbot-ui/lib/docs-markdown.ts):
+
+- A page has to start with a `# Title`, or the UI doesn't build. A `README.md` is the first
+  page of its folder.
+- Links between these docs stay on the site. Links to anything else in the repository go to
+  GitHub.
+- `meta.json` sets the order of a folder's pages. Pages it doesn't list come last.
+
+The pages are built into the image, so a change to them appears with the next release of the
+UI.
+
 ## Local development
 
 `docker compose up` in the service's folder starts the UI with a local API and

@@ -43,6 +43,7 @@ export default function RootLayout({
               </Link>
             </h1>
             <div className="topbar-actions">
+              <Link href="/docs">Docs</Link>
               <a
                 className="github-link"
                 href="https://github.com/mozilla/ai-dev/tree/master/services/hackbot-ui"
