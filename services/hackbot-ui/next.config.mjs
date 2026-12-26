@@ -7,6 +7,8 @@ import { createMDX } from "fumadocs-mdx/next";
 // the build has to reach outside this app.
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 
+const withFumadocsMDX = createMDX();
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Emit a self-contained server bundle so the Docker image stays small.
@@ -16,7 +18,7 @@ const nextConfig = {
   turbopack: { root: repoRoot },
 };
 
-export default withSentryConfig(createMDX()(nextConfig), {
+export default withSentryConfig(withFumadocsMDX(nextConfig), {
   // For all available options, see:
   // https://www.npmjs.com/package/@sentry/webpack-plugin#options
 
