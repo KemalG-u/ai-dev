@@ -10,7 +10,7 @@ import pytest
 from sklearn.utils.validation import check_is_fitted
 
 from bugbug import commit_features, model
-from bugbug.models import MODELS, get_model_class
+from bugbug.models import get_model_class, get_model_names
 
 basicConfig(level=INFO)
 logger = getLogger(__name__)
@@ -21,12 +21,15 @@ def test_import_all_models():
 
     Iterates over all known model names and attempts to import them.
     """
-    for model_name in MODELS:
+    model_names = get_model_names()
+    assert model_names, "No model is registered"
+
+    for model_name in model_names:
         logger.info("Try loading model %s", model_name)
         get_model_class(model_name)
 
 
-@pytest.mark.parametrize("model_name", MODELS)
+@pytest.mark.parametrize("model_name", get_model_names())
 def test_extraction_pipeline_is_stateless(model_name):
     """The extraction pipelines are applied before splitting, so they must not need fitting (#3818)."""
     # Some models (e.g. transformer-based ones) have no extraction pipeline.
@@ -35,6 +38,11 @@ def test_extraction_pipeline_is_stateless(model_name):
     )
     if extraction_pipeline is not None:
         check_is_fitted(extraction_pipeline)
+
+
+def test_unknown_model_name():
+    with pytest.raises(ValueError, match="Invalid name notamodel"):
+        get_model_class("notamodel")
 
 
 def test_extractor_rejects_features_requiring_fitting():

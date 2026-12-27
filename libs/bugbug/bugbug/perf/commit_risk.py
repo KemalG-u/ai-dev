@@ -32,6 +32,9 @@ from bugbug.utils import utcnow
 
 logger = logging.getLogger(__name__)
 
+# The name the perf regression predictor is registered under.
+MODEL_NAME = "perfregressionpredictor"
+
 # Keyed by the reason reported with the result. Rules are evaluated in order
 # and the first match wins. Each predicate receives a changeset shaped like an
 # hg.mozilla.org automationrelevance changeset (``node``, ``desc``, ``author``,
@@ -255,14 +258,11 @@ def load_model(model_dir: str | None = None) -> Any:
     up-to-date copy is already there.
     """
     from bugbug import utils
-    from bugbug.models.perf_regression_predictor import (
-        MODEL_IDENTIFIER,
-        PerfRegressionPredictorModel,
-    )
+    from bugbug.models import get_model_class
 
     if model_dir is None:
-        model_dir = utils.download_model(MODEL_IDENTIFIER)
-    return PerfRegressionPredictorModel.load(model_dir)
+        model_dir = utils.download_model(MODEL_NAME)
+    return get_model_class(MODEL_NAME).load(model_dir)
 
 
 def get_model_version(model: Any) -> str:

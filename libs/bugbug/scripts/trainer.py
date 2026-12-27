@@ -8,7 +8,7 @@ import sys
 from logging import INFO, basicConfig, getLogger
 
 from bugbug import db
-from bugbug.models import MODELS, get_model_class
+from bugbug.models import get_model_class, get_model_names
 from bugbug.utils import CustomJsonEncoder, create_tar_zst, zstd_compress
 
 basicConfig(level=INFO)
@@ -90,7 +90,7 @@ def parse_args(args):
 
     subparsers = main_parser.add_subparsers(title="model", dest="model", required=True)
 
-    for model_name in MODELS:
+    for model_name in get_model_names():
         if not getattr(get_model_class(model_name), "training_supported", True):
             continue
 
