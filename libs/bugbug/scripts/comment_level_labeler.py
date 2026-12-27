@@ -8,10 +8,8 @@ import csv
 import os
 import random
 
-from bugbug.models.bug import BugModel
-
 from bugbug import bugzilla
-from bugbug.models.regression import RegressionModel
+from bugbug.model import Model
 
 parser = argparse.ArgumentParser()
 parser.add_argument(
@@ -23,9 +21,9 @@ parser.add_argument(
 args = parser.parse_args()
 
 if args.goal == "str":
-    model = BugModel.load("bugmodel")
+    model = Model.load("bugmodel")
 elif args.goal == "regressionrange":
-    model = RegressionModel.load("regressionmodel")
+    model = Model.load("regressionmodel")
 
 file_path = os.path.join(
     os.path.dirname(__file__), "..", "bugbug", "labels", f"{args.goal}.csv"

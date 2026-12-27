@@ -20,6 +20,7 @@ See [docs](docs/README.md) for the full documentation index.
 | [agents](agents/)     | Hackbot agents, each self-contained with its own logic and deployment.                           |
 | [services](services/) | Deployable services, such as the Hackbot API and UI, MCP servers and more.                       |
 | [libs](libs/)         | Libraries, such as the bugbug package and the Bugzilla, Phabricator, Lando and TestRail clients. |
+| [models](models/)     | The bugbug models, each a package of its own depending on bugbug.                                |
 | [tools](tools/)       | Developer and operations tooling, such as the Hackbot deploy tool.                               |
 | [docs](docs/)         | Documentation.                                                                                   |
 

@@ -44,10 +44,10 @@ def fetch_untriaged(args):
 
 
 def run_untriaged(untriaged_bugs):
-    from bugbug.models.component import ComponentModel
+    from bugbug.models import get_model_class
 
     models = [
-        (ComponentModel, "../componentmodel"),
+        (get_model_class("component"), "../componentmodel"),
     ]
     for model_class, model_file_name in models:
         rows = []

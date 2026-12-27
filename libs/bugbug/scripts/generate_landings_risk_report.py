@@ -19,7 +19,7 @@ import traceback
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 from functools import cached_property
-from typing import Any, Set, cast
+from typing import Any, Set
 
 import bs4
 import dateutil.parser
@@ -31,7 +31,8 @@ from dateutil.relativedelta import relativedelta
 from tqdm import tqdm
 
 from bugbug import bug_features, bugzilla, db, phabricator, repository, test_scheduling
-from bugbug.models.regressor import BUG_FIXING_COMMITS_DB, RegressorModel
+from bugbug.model import Model
+from bugbug.regressor_db import BUG_FIXING_COMMITS_DB
 from bugbug.utils import (
     download_check_etag,
     download_model,
@@ -172,9 +173,7 @@ class LandingsRiskReportGenerator(object):
         logger.info("Download commit classifications...")
         assert db.download(BUG_FIXING_COMMITS_DB)
 
-        self.regressor_model = cast(
-            RegressorModel, RegressorModel.load(download_model("regressor"))
-        )
+        self.regressor_model: Any = Model.load(download_model("regressor"))
 
         bugzilla.set_token(get_secret("BUGZILLA_TOKEN"))
         phabricator.set_api_key(

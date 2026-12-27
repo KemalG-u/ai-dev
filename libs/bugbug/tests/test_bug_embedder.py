@@ -7,11 +7,8 @@ import os
 
 import numpy as np
 import pytest
-from sklearn.base import clone
 
-from bugbug import bugzilla, db, utils
-from bugbug.models.component import ComponentModel
-from bugbug.models.performancebug import PerformanceBugModel
+from bugbug import db, utils
 from bugbug.text_embedding import (
     BUG_EMBEDDINGS_DB,
     BugTextEmbedder,
@@ -79,31 +76,3 @@ def test_previous_run_url(monkeypatch, responses):
 
     responses.replace(responses.HEAD, urls[1])
     assert bug_embedder.previous_run_url() == urls[1]
-
-
-def test_models_embed_the_same_texts():
-    """The bug-embeddings task embeds the texts the models embed, with their encoder."""
-    bugs = list(bugzilla.get_bugs())[:20]
-    expected = bug_embedder.granite_embedder()
-    expected_texts = expected.texts(
-        bug_embedder.bug_features.BugExtractor([], []).transform(lambda: iter(bugs))
-    )
-
-    performancebug = PerformanceBugModel()
-    component = ComponentModel()
-    for extractor, embedder in [
-        (
-            performancebug.extraction_pipeline.named_steps["bug_extractor"],
-            performancebug.extraction_pipeline.named_steps["embedder"],
-        ),
-        (
-            # Without its features, which don't change the text and need the
-            # file->component mapping.
-            clone(
-                component.extraction_pipeline.named_steps["bug_extractor"]
-            ).set_params(feature_extractors=[]),
-            component.clf.named_steps["estimator"].embedder,
-        ),
-    ]:
-        assert embedder.identity == expected.identity
-        assert embedder.texts(extractor.transform(lambda: iter(bugs))) == expected_texts

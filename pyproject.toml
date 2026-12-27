@@ -3,7 +3,7 @@
 override-dependencies = ["nvidia-nccl-cu13; sys_platform == 'never'"]
 
 [tool.uv.workspace]
-members = ["agents/*", "libs/*", "services/*", "tools/*"]
+members = ["agents/*", "libs/*", "models/*", "services/*", "tools/*"]
 exclude = [
     # JavaScript packages (no pyproject.toml).
     "services/bugbug-ui",
@@ -64,6 +64,7 @@ ignore = ["D100", "D101", "D102", "D103", "D104", "D105", "D107",
 "infra/**" = ["ANN"]
 "libs/bugbug/**" = ["ANN"]
 "libs/hackbot-client/**" = ["ANN"]
+"models/**" = ["ANN"]
 "notebooks/**" = ["ANN"]
 "services/hackbot-api/**" = ["ANN"]
 "services/hackbot-pulse-listener/**" = ["ANN"]
@@ -74,7 +75,7 @@ ignore = ["D100", "D101", "D102", "D103", "D104", "D105", "D107",
 convention = "google"
 
 [tool.ruff.lint.isort]
-known-first-party = ["bugbug_http"]
+known-first-party = ["bugbug_http", "bugbug_models"]
 
 [tool.codespell]
 ignore-words-list = ["aFile", "thirdparty", "checkin"]

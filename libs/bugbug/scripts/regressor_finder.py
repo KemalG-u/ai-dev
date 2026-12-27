@@ -11,7 +11,7 @@ import time
 from collections import defaultdict
 from datetime import datetime
 from logging import INFO, basicConfig, getLogger
-from typing import Iterator, cast
+from typing import Iterator
 
 import dateutil.parser
 import hglib
@@ -19,9 +19,8 @@ from dateutil.relativedelta import relativedelta
 from tqdm import tqdm
 
 from bugbug import bugzilla, db, labels, repository
-from bugbug.models.defect_enhancement_task import DefectEnhancementTaskModel
-from bugbug.models.regression import RegressionModel
-from bugbug.models.regressor import BUG_FIXING_COMMITS_DB, BUG_INTRODUCING_COMMITS_DB
+from bugbug.model import Model
+from bugbug.regressor_db import BUG_FIXING_COMMITS_DB, BUG_INTRODUCING_COMMITS_DB
 from bugbug.utils import download_model, zstd_compress
 
 basicConfig(level=INFO)
@@ -235,15 +234,10 @@ class RegressorFinder(object):
 
         # TODO: Switch to the pure Defect model, as it's better in this case.
         logger.info("Downloading defect/enhancement/task model...")
-        defect_model = cast(
-            DefectEnhancementTaskModel,
-            DefectEnhancementTaskModel.load(download_model("defectenhancementtask")),
-        )
+        defect_model = Model.load(download_model("defectenhancementtask"))
 
         logger.info("Downloading regression model...")
-        regression_model = cast(
-            RegressionModel, RegressionModel.load(download_model("regression"))
-        )
+        regression_model = Model.load(download_model("regression"))
 
         start_date = datetime.now() - RELATIVE_START_DATE
         end_date = datetime.now() - RELATIVE_END_DATE

@@ -11,7 +11,7 @@ from collections import defaultdict
 from tqdm import tqdm
 
 from bugbug import bugzilla, db, repository
-from bugbug.models.regressor import BUG_FIXING_COMMITS_DB
+from bugbug.regressor_db import BUG_FIXING_COMMITS_DB
 from bugbug.utils import zstd_compress
 
 logging.basicConfig(level=logging.INFO)
