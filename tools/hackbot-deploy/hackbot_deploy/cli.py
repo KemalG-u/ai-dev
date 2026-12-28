@@ -358,6 +358,13 @@ def deploy_(
     broker_image: Annotated[
         str | None, typer.Option(help="An agent's broker image, …@sha256:….")
     ] = None,
+    input_schema: Annotated[
+        Path | None,
+        typer.Option(
+            help="An agent's inputs, as its image prints them "
+            "(python -m hackbot_runtime.input_schema <agent>); needed with an [actions] table."
+        ),
+    ] = None,
     force: Annotated[
         bool, typer.Option(help="Deploy even if a newer build is already running.")
     ] = False,
@@ -399,6 +406,9 @@ def deploy_(
             deploy.ENVIRONMENTS[env],
             images,
             shape=release.agent_shape(root, short),
+            definition=manifest.load_definition(
+                root / name / "hackbot.toml", input_schema
+            ),
             **common,
         )
     _report(result)
