@@ -759,7 +759,7 @@ requires-dist = [
     { name = "tabulate", specifier = "~=0.10.0" },
     { name = "taskcluster", specifier = "~=117.2" },
     { name = "tenacity", specifier = "~=9.1.4" },
-    { name = "torch", marker = "(sys_platform == 'linux' or sys_platform == 'win32') and extra == 'nn'", specifier = "==2.15.0", index = "https://download.pytorch.org/whl/cpu" },
+    { name = "torch", marker = "(sys_platform == 'linux' and extra == 'nn') or (sys_platform == 'win32' and extra == 'nn')", specifier = "==2.15.0", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torch", marker = "sys_platform != 'linux' and sys_platform != 'win32' and extra == 'nn'", specifier = "==2.15.0" },
     { name = "tqdm", specifier = ">=4.67.3,<4.71.0" },
     { name = "transformers", marker = "extra == 'nn'", specifier = "==5.25.0" },
@@ -6910,14 +6910,14 @@ wheels = [
 
 [[package]]
 name = "searchfox"
-version = "0.20.6"
+version = "0.21.3"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/88/ec/b15d36550bf78fb119a7ff873769ead15094dd2d01da913fa2d23bafb931/searchfox-0.20.6-cp38-abi3-macosx_10_12_x86_64.whl", hash = "sha256:a27c4b23863cd2801879b822b38eb32a6cbc200b5861acd80664a70a94373983", size = 4382880, upload-time = "2026-11-10T10:08:49.897Z" },
-    { url = "https://files.pythonhosted.org/packages/91/29/456a402ea6a407788a049e7b9e72d73d92ecfdc0b5c63a088c8dd15f4f83/searchfox-0.20.6-cp38-abi3-macosx_11_0_arm64.whl", hash = "sha256:45908dd5720cb3d20bcfad316f9640cb53aad57038f34d3c2958039eaea7514b", size = 4230340, upload-time = "2026-11-10T10:08:51.808Z" },
-    { url = "https://files.pythonhosted.org/packages/c3/5d/31e7faa29286fb0df280c7d086c36963feb7106014c480759b5ee915b5ef/searchfox-0.20.6-cp38-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:012bbb1154deff9304b4d8c4b2bc84bae2f6e011439bc73bf060e88270a86068", size = 4715770, upload-time = "2026-11-10T10:08:53.59Z" },
-    { url = "https://files.pythonhosted.org/packages/d7/e2/ab44619fb3d3a4fd8e7be878af2cdd802764d153b992422b564c6d70a1c9/searchfox-0.20.6-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:78c9ce292da21d5da4dfa428ffcb96b05a4bcad9d1b85839f7dee668f74eee0f", size = 4733758, upload-time = "2026-11-10T10:08:55.166Z" },
-    { url = "https://files.pythonhosted.org/packages/8e/a9/7bf691621e972e4c671db7ef03da6d863ecd548e22be5eef6f1b82ee137b/searchfox-0.20.6-cp38-abi3-win_amd64.whl", hash = "sha256:1d1598c25515bc9417717a30233aac871ada50039caff40d901269626f8bf796", size = 4137564, upload-time = "2026-11-10T10:08:56.928Z" },
+    { url = "https://files.pythonhosted.org/packages/4f/0d/9dbc340d2e8d910430535cba5f1a3322e1b5272bc9723c28944a54bcb377/searchfox-0.21.3-cp38-abi3-macosx_10_12_x86_64.whl", hash = "sha256:905922ed613a1d253d4566967e4eb9cb79155048f8fbaad59bf2487613f86f7c", size = 4416425, upload-time = "2026-12-09T11:30:01.054Z" },
+    { url = "https://files.pythonhosted.org/packages/72/53/455a03d3e396df26670d7d3963a0822dd1f4d8ab324eef70c9fe32eb6f80/searchfox-0.21.3-cp38-abi3-macosx_11_0_arm64.whl", hash = "sha256:0d7e9f75e480098370d053bf31b021c810b7c52f909a36054490c6e331884053", size = 4264472, upload-time = "2026-12-09T11:30:03.09Z" },
+    { url = "https://files.pythonhosted.org/packages/33/10/0280c06106d07c87d8c5d63b75ae0e497908f911947ec50291f1dcf9c1b0/searchfox-0.21.3-cp38-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:c4d8e148f8a5cca49e8080bb9bdcaf562024610fa348d2b6626f47ee05a93836", size = 4857045, upload-time = "2026-12-09T11:30:05.238Z" },
+    { url = "https://files.pythonhosted.org/packages/ec/3d/0324eed3b178977d8f9fa1c2f841286e9c3a58e9c9f4358aa21a85f22668/searchfox-0.21.3-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:60b30f4fa5ebf1aa872e7fa02d6e45752936e3733510eefb6b7e80333bb6b3ce", size = 4760624, upload-time = "2026-12-09T11:30:07.71Z" },
+    { url = "https://files.pythonhosted.org/packages/31/9c/5ebc386e8ad277d70290c813336c97b4221e820e449edfc427ed683a1715/searchfox-0.21.3-cp38-abi3-win_amd64.whl", hash = "sha256:fb3924ed3d92bbfe9533e84702d623457209a5577aa119977eae6576575564fb", size = 4159949, upload-time = "2026-12-09T11:30:09.689Z" },
 ]
 
 [[package]]
