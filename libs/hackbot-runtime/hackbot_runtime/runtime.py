@@ -189,8 +189,14 @@ def _finish(ctx: HackbotContext, outcome: object) -> int:
 
     try:
         ctx.publish_changes()
-    except Exception:
+    except Exception as exc:
         log.exception("Failed to publish source changes")
+        if payload["status"] != "error":
+            payload["status"] = "error"
+            payload["error"] = (
+                f"Failed to publish source changes: {type(exc).__name__}: {exc}"
+            )
+            exit_code = 1
 
     # Upload when a signed policy is configured, else write into the local
     # artifacts dir (so local/compose/direct runs leave it on the host).
