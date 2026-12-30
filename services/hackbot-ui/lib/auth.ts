@@ -51,7 +51,7 @@ export const auth = betterAuth({
             message: "Access is restricted to @mozilla.com accounts.",
           });
         }
-        return { email: profile.email, googleId: profile.sub };
+        return { googleId: profile.sub };
       },
     },
   },
