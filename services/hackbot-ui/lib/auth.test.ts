@@ -27,7 +27,7 @@ function cookies(...responses: Response[]): string {
     .join("; ");
 }
 
-// mapProfileToUser doesn't return the name: better-auth adds it on its own.
+// mapProfileToUser returns only the Google ID: better-auth adds the rest.
 it("keeps the name from Google in the session", async () => {
   const now = Math.floor(Date.now() / 1000);
   const claims = {
