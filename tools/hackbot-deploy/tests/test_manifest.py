@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -126,3 +127,90 @@ def test_package_versions(tmp_path: Path) -> None:
         manifest.package_version(tmp_path, "services/none")
     with pytest.raises(manifest.ManifestError, match="one version"):
         manifest.package_version(tmp_path, "services/two")
+
+
+def _schema(**inputs: dict) -> str:
+    """The JSON Schema of an AgentInputs with these fields."""
+    return json.dumps({"type": "object", "properties": inputs})
+
+
+def _agent(root: Path, table: str, schema: str | None = None) -> tuple[Path, Path]:
+    toml, inputs = root / "hackbot.toml", root / "my-agent.inputs.json"
+    toml.write_text(table)
+    (root / "pyproject.toml").write_text('[project]\ndescription = "Mine."\n')
+    if schema is not None:
+        inputs.write_text(schema)
+    return toml, inputs
+
+
+def test_the_definition_carries_the_whole_file_but_the_shape(tmp_path: Path) -> None:
+    table = (
+        "[actions]\nauto_apply = true\n[actions.github]\nrepository = 'a/b'\n"
+        "[not_known_here]\nx = 1\n"
+        "[[deploy.runner]]\nname = 'default'\n"
+    )
+    assert manifest.load_definition(*_agent(tmp_path, table, _schema())) == {
+        "description": "Mine.",
+        "input_schema": json.loads(_schema()),
+        "config": {
+            "actions": {"auto_apply": True, "github": {"repository": "a/b"}},
+            "not_known_here": {"x": 1},
+        },
+    }
+
+
+def test_an_empty_actions_table_is_enough(tmp_path: Path) -> None:
+    definition = manifest.load_definition(*_agent(tmp_path, "[actions]\n", _schema()))
+    assert definition and definition["config"] == {"actions": {}}
+
+
+def test_an_agent_without_the_table_has_no_definition(tmp_path: Path) -> None:
+    assert manifest.load_definition(*_agent(tmp_path, "[source]\n")) is None
+
+
+@pytest.mark.parametrize("schema", [None, "not json"])
+def test_a_definition_needs_the_input_schema(
+    tmp_path: Path, schema: str | None
+) -> None:
+    with pytest.raises(manifest.ManifestError, match="no usable input schema"):
+        manifest.load_definition(*_agent(tmp_path, "[actions]\n", schema))
+
+
+@pytest.mark.parametrize(
+    ("name", "declared", "message"),
+    [
+        ("broker_url", {"type": "string"}, "the platform sets BROKER_URL"),
+        ("sentry_environment", {"type": "string"}, "sets SENTRY_ENVIRONMENT"),
+        ("run_id", {"type": "string"}, "the platform sets RUN_ID"),
+        ("bug_id", {"type": "string"}, "must be .*integer"),
+        ("parent_run_id", {"type": "string"}, "must be .*uuid"),
+    ],
+)
+def test_inputs_the_platform_could_not_pass_are_refused(
+    tmp_path: Path, name: str, declared: dict, message: str
+) -> None:
+    schema = _schema(**{name: declared})
+    with pytest.raises(manifest.ManifestError, match=f"input {name}: .*{message}"):
+        manifest.load_definition(*_agent(tmp_path, "[actions]\n", schema))
+
+
+@pytest.mark.parametrize(
+    ("name", "declared"),
+    [
+        ("weave_project", {"type": "string"}),
+        ("bug_id", {"anyOf": [{"type": "integer"}, {"type": "null"}]}),
+        ("parent_run_id", {"type": "string", "format": "uuid", "title": "Parent"}),
+    ],
+)
+def test_inputs_the_platform_can_pass_are_accepted(
+    tmp_path: Path, name: str, declared: dict
+) -> None:
+    schema = _schema(**{name: declared})
+    assert manifest.load_definition(*_agent(tmp_path, "[actions]\n", schema))
+
+
+def test_a_definition_needs_a_description(tmp_path: Path) -> None:
+    toml, inputs = _agent(tmp_path, "[actions]\n", "{}")
+    (tmp_path / "pyproject.toml").write_text("[project]\n")
+    with pytest.raises(manifest.ManifestError, match="no project description"):
+        manifest.load_definition(toml, inputs)

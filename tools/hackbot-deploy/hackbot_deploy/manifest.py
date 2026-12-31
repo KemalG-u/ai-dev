@@ -1,18 +1,25 @@
 """Read what the repository says about each deployable.
 
-An agent's ``[deploy]`` table, in its ``hackbot.toml``, and the version of an
+An agent's ``hackbot.toml``, checking its ``[deploy]`` table, and the version of an
 agent or a service, in its ``VERSION`` file. An agent without a ``[deploy]``
 table isn't deployed yet and is left out.
 """
 
+import json
 import re
 import tomllib
 from pathlib import Path
+from typing import Any
 
 from pydantic import ValidationError
 
 from hackbot_deploy.deploy import ENVIRONMENTS
-from hackbot_deploy.schema import NAME_PATTERN, DeployConfig
+from hackbot_deploy.schema import (
+    INPUT_RESERVED_ENV,
+    INPUT_SCHEMAS,
+    NAME_PATTERN,
+    DeployConfig,
+)
 
 # A Cloud Run Job name is a DNS label, so at most 63 characters (tested: Cloud
 # Run creates and runs a Job with a 63-character name, shortening its
@@ -34,6 +41,59 @@ def load_config(path: Path) -> DeployConfig | None:
         return DeployConfig.model_validate(data["deploy"])
     except ValidationError as exc:
         raise ManifestError(f"{path}: invalid [deploy] table\n{exc}") from exc
+
+
+def check_input_schema(schema: dict[str, Any]) -> None:
+    """Raise ManifestError for an input that hackbot-api couldn't pass to the agent."""
+    for name, declared in schema["properties"].items():
+        if name.upper() in INPUT_RESERVED_ENV:
+            raise ManifestError(
+                f"input {name}: the platform sets {name.upper()}, so it can't be an "
+                "input"
+            )
+        expected = INPUT_SCHEMAS.get(name)
+        if not expected:
+            continue
+        for option in declared.get("anyOf", [declared]):
+            if option != {"type": "null"} and not option.items() >= expected.items():
+                raise ManifestError(f"input {name}: its schema must be {expected}")
+
+
+def load_definition(path: Path, input_schema: Path) -> dict[str, Any] | None:
+    """Return what hackbot-api needs to know about the agent of a ``hackbot.toml``.
+
+    The description in the ``pyproject.toml`` next to it, its inputs' JSON Schema,
+    which its image printed into ``input_schema`` (scripts/input_schema.py),
+    and, as ``config``, the file itself. What the config means is the API's concern,
+    so a new setting needs no change here. ``[deploy]`` is left out: the record has
+    it as the shape.
+    """
+    with path.open("rb") as fh:
+        config = tomllib.load(fh)
+    # TODO: Require it once hackbot-api's AGENT_REGISTRY is dropped. Until then, an
+    # agent without it is one that is still registered there.
+    if "actions" not in config:
+        return None
+    config.pop("deploy", None)
+    pyproject = path.with_name("pyproject.toml")
+    try:
+        with pyproject.open("rb") as fh:
+            description = tomllib.load(fh)["project"]["description"]
+    except (OSError, KeyError) as exc:
+        raise ManifestError(f"{pyproject}: no project description ({exc})") from exc
+    try:
+        schema = json.loads(input_schema.read_text())
+    except (OSError, ValueError) as exc:
+        raise ManifestError(f"{path}: no usable input schema: {exc}") from exc
+    try:
+        check_input_schema(schema)
+    except ManifestError as exc:
+        raise ManifestError(f"{path}: {exc}") from exc
+    return {
+        "description": description,
+        "input_schema": schema,
+        "config": config,
+    }
 
 
 def package_version(root: Path, deployable: str) -> str:
