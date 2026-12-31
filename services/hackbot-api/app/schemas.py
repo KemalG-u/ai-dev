@@ -86,7 +86,11 @@ class CommentRequest(FeedbackRequest):
 
 
 class AgentInputs(BaseModel):
-    """Run-level inputs shared by every agent."""
+    """Run-level inputs shared by every agent.
+
+    TODO: Drop this with AGENT_REGISTRY. An agent with a definition has them from
+    hackbot-runtime's ``BaseAgentInputs``.
+    """
 
     require_review: bool = False
     # Where the run executes: one of the runners in the agent's [deploy] table
@@ -178,6 +182,9 @@ class BugRuns(BaseModel):
 
 
 # --- Per-agent input schemas ---
+#
+# TODO: Drop these with AGENT_REGISTRY (app/agents.py). An agent's inputs come from
+# its own AgentInputs, through its deployment record, so don't add any here.
 
 
 class BugFixInputs(AgentInputs):

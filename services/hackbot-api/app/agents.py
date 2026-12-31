@@ -1,10 +1,30 @@
+"""The agents Hackbot can run, and what the platform does for each.
+
+An agent describes itself. Its ``hackbot.toml``, the description in its
+``pyproject.toml`` and the JSON Schema of its ``AgentInputs`` make up its
+*definition*, which its release writes to its deployment record. So a new agent
+needs nothing here.
+
+``AGENT_REGISTRY`` is only for the migration, and goes away after it. It holds the
+agents registered by hand, and is the fallback for an agent whose record has no
+definition yet. To migrate one, give it an ``[actions]`` table and release it: each
+environment switches to the definition with that release. Once all of them have,
+remove its entry and its input schema.
+"""
+
+import asyncio
 import json
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel
+import jsonschema_rs
+from pydantic import BaseModel, ConfigDict, Field
 
+from app import registry
 from app.bugzilla_proxy_token import (
+    PUBLIC_READ_SCOPE,
     PUBLIC_READ_WITH_ATTACHMENTS,
     BugzillaScope,
     token_lifetime,
@@ -29,8 +49,21 @@ from app.schemas import (
     UpliftInputs,
 )
 
-# Shared run fields are not forwarded to the agent environment.
-_PLATFORM_FIELDS = frozenset(AgentInputs.model_fields)
+log = logging.getLogger(__name__)
+
+
+# Inputs this API acts on, so it needs their values even if a request omits them.
+_API_INPUTS = ("require_review", "runner")
+
+
+def _api_input_defaults(schema: dict[str, Any]) -> dict[str, Any]:
+    """The defaults an agent's JSON Schema gives the inputs this API acts on."""
+    properties = schema["properties"]
+    return {
+        name: properties[name]["default"]
+        for name in _API_INPUTS
+        if name in properties and "default" in properties[name]
+    }
 
 
 @dataclass(frozen=True)
@@ -38,10 +71,12 @@ class AgentSpec:
     name: str
     description: str
     job_name: str
-    input_schema: type[BaseModel]
+    # The JSON Schema of the agent's inputs.
+    # TODO: Only a dict once AGENT_REGISTRY is dropped, whose entries have a model.
+    input_schema: dict[str, Any] | type[AgentInputs]
     # Optional override for the rare agent whose env vars don't map 1:1 from
-    # its input schema. Defaults to ``model_to_env`` (field -> UPPER_SNAKE env).
-    build_env: Callable[[BaseModel], dict[str, str]] | None = None
+    # its input schema. Defaults to ``inputs_to_env`` (field -> UPPER_SNAKE env).
+    build_env: Callable[[dict[str, Any]], dict[str, str]] | None = None
     # Whether this agent's recorded actions are applied AUTOMATICALLY when a run
     # succeeds. Off by default: actions are still recorded and can always be
     # applied manually from the UI; only opted-in agents auto-apply.
@@ -91,6 +126,32 @@ class AgentSpec:
                 self.execution_timeout_seconds or settings.job_execution_timeout_seconds
             )
 
+    def accepted_inputs(self) -> dict[str, Any]:
+        """The JSON Schema of what a request can have."""
+        if not isinstance(self.input_schema, dict):
+            return self.input_schema.model_json_schema()
+        return self.input_schema
+
+    def validate_inputs(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """The agent's inputs from a request, or ValueError if they are invalid."""
+        if not isinstance(self.input_schema, dict):
+            return self.input_schema.model_validate(payload).model_dump(mode="json")
+        # Null means unset. An input the agent doesn't declare is dropped, so it
+        # never reaches its environment.
+        declared = self.input_schema["properties"]
+        given = {k: v for k, v in payload.items() if k in declared and v is not None}
+        inputs = {**_api_input_defaults(self.input_schema), **given}
+        validator = jsonschema_rs.Draft202012Validator(
+            self.input_schema, validate_formats=True
+        )
+        errors = [
+            ".".join(["$", *map(str, error.instance_path)]) + f": {error.message}"
+            for error in validator.iter_errors(inputs)
+        ]
+        if errors:
+            raise ValueError("; ".join(errors))
+        return inputs
+
 
 DEFAULT_RUNNER = "default"
 
@@ -104,19 +165,19 @@ def runner_job_name(agent: AgentSpec, runner: str) -> str:
     return agent.job_name if runner == DEFAULT_RUNNER else f"{agent.job_name}--{runner}"
 
 
-def model_to_env(inputs: BaseModel) -> dict[str, str]:
-    """Serialise validated inputs into Cloud Run Job env overrides.
+def inputs_to_env(inputs: dict[str, Any]) -> dict[str, str]:
+    """Serialise an agent's validated inputs into Cloud Run Job env overrides.
 
     Each schema field maps to an upper-cased env var (``bug_id`` -> ``BUG_ID``);
-    ``None`` fields are skipped, and the agent reads them back via
+    ``None`` values are skipped, and the agent reads them back via
     ``pydantic_settings.BaseSettings`` (which upper-cases field names by
     default). Lists/dicts are JSON-encoded. Deploy-time constants (e.g. the
     broker loopback URL) are NOT inputs — they belong in the Job's static env
-    config, not here. Shared run fields are skipped.
+    config, not here.
     """
     env: dict[str, str] = {}
-    for name, value in inputs.model_dump(mode="json").items():
-        if value is None or name in _PLATFORM_FIELDS:
+    for name, value in inputs.items():
+        if value is None:
             continue
         if isinstance(value, str):
             env[name.upper()] = value
@@ -127,6 +188,10 @@ def model_to_env(inputs: BaseModel) -> dict[str, str]:
     return env
 
 
+# TODO: Drop this once every agent has a definition in its deployment record. It is
+# only the fallback for those that don't yet (see the top of this file), so don't
+# add agents here. Remove each entry, and its inputs in schemas.py, as its agent
+# migrates.
 AGENT_REGISTRY: dict[str, AgentSpec] = {
     "bug-fix": AgentSpec(
         name="bug-fix",
@@ -309,3 +374,126 @@ AGENT_REGISTRY: dict[str, AgentSpec] = {
         execution_timeout_seconds=48 * 60 * 60,
     ),
 }
+
+
+_BUGZILLA_SCOPES = {
+    "public_read": PUBLIC_READ_SCOPE,
+    "public_read_with_attachments": PUBLIC_READ_WITH_ATTACHMENTS,
+}
+
+
+class _Table(BaseModel):
+    """A table of ``hackbot.toml`` that this API applies.
+
+    A setting it doesn't know makes the agent unavailable, since ignoring it could
+    apply actions that it was meant to hold.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class PhabricatorActions(_Table):
+    """``[actions.phabricator]``."""
+
+    ready_for_review: bool = False
+
+
+class GitHubActions(_Table):
+    """``[actions.github]``."""
+
+    repository: Annotated[
+        str | None, Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+    ] = None
+
+
+class ActionsConfig(_Table):
+    """``[actions]``: what happens to the actions a run records.
+
+    Empty, they all wait for a person. `AgentSpec` documents each setting.
+    """
+
+    auto_apply: bool = False
+    requires_consent: bool = False
+    always_apply: frozenset[str] = frozenset()
+    never_apply: frozenset[str] = frozenset()
+    expected: bool = False
+    phabricator: PhabricatorActions = PhabricatorActions()
+    github: GitHubActions = GitHubActions()
+
+
+class BugzillaConfig(_Table):
+    """``[bugzilla]``: what a run may read there."""
+
+    # Named scopes only: one that reaches private bugs has to be added here.
+    scope: Literal["public_read", "public_read_with_attachments"] | None = None
+
+
+class AgentConfig(BaseModel):
+    """An agent's ``hackbot.toml``, without ``[deploy]``: what this API reads of it.
+
+    The rest is for the runtime and the build, so it is ignored. A new setting only
+    has to be added here, but the API that knows it has to be running in an
+    environment before an agent there uses it.
+    """
+
+    actions: ActionsConfig
+    bugzilla: BugzillaConfig = BugzillaConfig()
+
+
+class AgentDefinition(BaseModel):
+    """What an agent's deployment record says about it, besides its shape."""
+
+    description: str
+    input_schema: dict[str, Any]
+    config: AgentConfig
+
+
+def _spec_from_record(name: str, record: dict[str, Any]) -> AgentSpec:
+    """The agent as its deployment record defines it."""
+    definition = AgentDefinition.model_validate(record["definition"])
+    jsonschema_rs.meta.validate(definition.input_schema)
+    default_runner = next(
+        r for r in record["shape"]["runner"] if r["name"] == DEFAULT_RUNNER
+    )
+    actions = definition.config.actions
+    scope = definition.config.bugzilla.scope
+    return AgentSpec(
+        name=name,
+        description=definition.description,
+        job_name=f"hackbot-agent-{name}",
+        input_schema=definition.input_schema,
+        execution_timeout_seconds=default_runner["timeout_seconds"],
+        bugzilla_scope=_BUGZILLA_SCOPES[scope] if scope else None,
+        auto_apply_actions=actions.auto_apply,
+        auto_apply_requires_consent=actions.requires_consent,
+        always_apply_actions=actions.always_apply,
+        never_apply_actions=actions.never_apply,
+        expects_actions=actions.expected,
+        submit_patches_for_review=actions.phabricator.ready_for_review,
+        github_repository=actions.github.repository,
+    )
+
+
+async def get_agent(name: str) -> AgentSpec | None:
+    """The agent called ``name``, or None if this environment can't run one.
+
+    That includes an agent whose definition this API can't use, which is logged
+    as an error. It doesn't fall back to ``AGENT_REGISTRY``, whose entry may be out
+    of date and apply actions that the definition holds.
+    """
+    record = await registry.record(name)
+    if not record or "definition" not in record:
+        # TODO: Return None once AGENT_REGISTRY is dropped.
+        return AGENT_REGISTRY.get(name)
+    try:
+        return _spec_from_record(name, record)
+    except Exception:
+        log.exception("The deployed definition of agent %s is not usable", name)
+        return None
+
+
+async def all_agents() -> list[AgentSpec]:
+    """Every agent this environment can run."""
+    names = {*AGENT_REGISTRY, *await registry.deployed_agents()}
+    specs = await asyncio.gather(*(get_agent(name) for name in sorted(names)))
+    return [spec for spec in specs if spec is not None]

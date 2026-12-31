@@ -2,7 +2,7 @@
 
 import pytest
 from app import gcs, jobs
-from app.agents import AGENT_REGISTRY, model_to_env
+from app.agents import AGENT_REGISTRY
 from app.routers.runs import create_run
 from app.schemas import AgentInputs
 from conftest import FakeSession
@@ -57,22 +57,15 @@ async def test_every_agent_accepts_and_persists_the_flag(monkeypatch):
             assert run.inputs["require_review"] is value
 
 
-# --- what the agent is allowed to see ------------------------------------ #
+# --- what the agent sees -------------------------------------------------- #
 
 
-async def test_flag_never_reaches_the_container_env(monkeypatch):
+async def test_the_agent_gets_the_flag_as_an_input(monkeypatch):
     _, triggered = await _create(
         monkeypatch, {"bug_id": 1889001, "require_review": True}
     )
-    assert "REQUIRE_REVIEW" not in triggered["env"]
+    assert triggered["env"]["REQUIRE_REVIEW"] == "True"
     assert triggered["env"]["BUG_ID"] == "1889001"
-
-
-def test_model_to_env_withholds_every_platform_field():
-    for spec in AGENT_REGISTRY.values():
-        env = model_to_env(spec.input_schema.model_construct(require_review=True))
-        for field in AgentInputs.model_fields:
-            assert field.upper() not in env
 
 
 # --- validation ---------------------------------------------------------- #

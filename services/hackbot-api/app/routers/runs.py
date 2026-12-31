@@ -19,10 +19,11 @@ from app.accounts import find_or_create_account, get_account_id
 from app.action_handlers.registry import PATCH_ACTION_TYPES
 from app.actions_applier import apply_all_pending
 from app.agents import (
-    AGENT_REGISTRY,
     DEFAULT_RUNNER,
     AgentSpec,
-    model_to_env,
+    all_agents,
+    get_agent,
+    inputs_to_env,
     runner_job_name,
 )
 from app.auth import require_api_key
@@ -79,8 +80,8 @@ DedupeKey = (
 )
 
 
-def _lookup_agent(name: str) -> AgentSpec:
-    agent = AGENT_REGISTRY.get(name)
+async def _lookup_agent(name: str) -> AgentSpec:
+    agent = await get_agent(name)
     if agent is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -95,9 +96,9 @@ async def list_agents() -> list[AgentDescriptor]:
         AgentDescriptor(
             name=spec.name,
             description=spec.description,
-            input_schema=spec.input_schema.model_json_schema(),
+            input_schema=spec.accepted_inputs(),
         )
-        for spec in AGENT_REGISTRY.values()
+        for spec in await all_agents()
     ]
 
 
@@ -147,9 +148,9 @@ async def create_run(
         ),
     ] = None,
 ) -> RunRef | Response:
-    agent = _lookup_agent(agent_name)
+    agent = await _lookup_agent(agent_name)
     try:
-        inputs = agent.input_schema.model_validate(payload)
+        inputs = agent.validate_inputs(payload)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -158,24 +159,25 @@ async def create_run(
     # is the agent's own Cloud Run Job; any other is looked up in the agent's
     # deployment record. The lookups are network calls, so they come before any query
     # here: no transaction is held across them.
-    job_name = runner_job_name(agent, inputs.runner)
-    input_env = (agent.build_env or model_to_env)(inputs)
+    runner = inputs.get("runner", DEFAULT_RUNNER)
+    job_name = runner_job_name(agent, runner)
+    input_env = (agent.build_env or inputs_to_env)(inputs)
     batch_spec = None
     runner_timeout = None
-    if inputs.runner != DEFAULT_RUNNER:
-        deployed = await registry.deployed_runner(agent.name, inputs.runner)
+    if runner != DEFAULT_RUNNER:
+        deployed = await registry.deployed_runner(agent.name, runner)
         if deployed is None:
             raise HTTPException(
                 status_code=422,
-                detail=f"{agent.name} has no runner {inputs.runner!r}",
+                detail=f"{agent.name} has no runner {runner!r}",
             )
         runner_timeout = deployed.get("timeout_seconds")
         if deployed["runtime"] == "cloud_batch":
-            batch_spec = await registry.batch_job_spec(agent.name, inputs.runner)
+            batch_spec = await registry.batch_job_spec(agent.name, runner)
             if batch_spec is None:
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail=f"{agent.name}'s runner {inputs.runner!r} has no job spec yet",
+                    detail=f"{agent.name}'s runner {runner!r} has no job spec yet",
                 )
             try:
                 batch.check_env(input_env)
@@ -184,17 +186,18 @@ async def create_run(
         elif deployed["runtime"] != "cloud_run_job":
             raise HTTPException(
                 status_code=422,
-                detail=f"{agent.name}'s runner {inputs.runner!r} runs on "
+                detail=f"{agent.name}'s runner {runner!r} runs on "
                 f"{deployed['runtime']}, which this API can't start",
             )
 
     parent = None
-    if "parent_run_id" in inputs.model_fields_set:
-        parent = await db.get(Run, inputs.parent_run_id)
+    parent_run_id = inputs.get("parent_run_id")
+    if parent_run_id:
+        parent = await db.get(Run, uuid.UUID(parent_run_id))
         if parent is None:
             raise HTTPException(
                 status_code=422,
-                detail=f"Unknown parent run {inputs.parent_run_id}",
+                detail=f"Unknown parent run {parent_run_id}",
             )
         if parent.status != RunStatus.succeeded.value:
             raise HTTPException(
@@ -222,7 +225,6 @@ async def create_run(
 
     run_id = uuid.uuid7()
     results_prefix = gcs.run_prefix(str(run_id))
-    dumped_inputs = inputs.model_dump(mode="json")
 
     claim = (
         pg_insert(Run)
@@ -230,8 +232,8 @@ async def create_run(
             run_id=run_id,
             agent=agent.name,
             status=RunStatus.pending.value,
-            inputs=dumped_inputs,
-            bug_id=dumped_inputs.get("bug_id"),
+            inputs=inputs,
+            bug_id=inputs.get("bug_id"),
             requested_by=on_behalf_of,
             requested_via=requested_via,
             source=source,
@@ -285,14 +287,15 @@ async def create_run(
             )
         policy = await gcs.generate_results_policy(str(run_id), timeout)
         env_overrides: dict[str, str] = {
+            # First, so an input can't replace what the platform sets.
+            **input_env,
             "RUN_ID": str(run_id),
             "RESULTS_BUCKET": settings.results_bucket,
             "RESULTS_PREFIX": results_prefix,
             "RESULTS_POLICY_URL": policy["url"],
             "RESULTS_POLICY_FIELDS": json.dumps(policy["fields"]),
             "SENTRY_DSN": settings.agents_sentry_dsn,
-            "HACKBOT_RUNNER": inputs.runner,
-            **input_env,
+            "HACKBOT_RUNNER": runner,
             **(await _parent_artifacts_env(parent)),
         }
         # The broker's per-run environment, carrying this run's Bugzilla
@@ -327,7 +330,7 @@ async def create_run(
                 labels={
                     "run_id": str(run_id),
                     "agent": agent.name,
-                    "runner": inputs.runner,
+                    "runner": runner,
                 },
             )
             execution_name = await batch.submit(batch.job_id(str(run_id)), job)
@@ -566,6 +569,10 @@ async def finalize_run(db: AsyncSession, run: Run) -> None:
     summary = await gcs.read_summary(str(run.run_id))
     artifacts = await gcs.list_artifacts(str(run.run_id))
 
+    # Before the run is finalized: if this fails, the event is retried, while
+    # after it the completion would never be published.
+    agent_spec = await get_agent(run.agent)
+
     new_status, error = _terminal_status(exec_status, summary)
 
     run.status = new_status.value
@@ -578,7 +585,6 @@ async def finalize_run(db: AsyncSession, run: Run) -> None:
 
     await db.commit()
 
-    agent_spec = AGENT_REGISTRY.get(run.agent)
     if (
         new_status == RunStatus.succeeded
         and agent_spec is not None
